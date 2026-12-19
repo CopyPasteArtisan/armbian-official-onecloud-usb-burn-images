@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       image_url:
-        description: 'Armbian community releases img.xz 链接'
+        description: 'Armbian community releases img.xz'
         required: true
-        default: 'https://github.com/armbian/community/releases/download/26.11.0-trunk.33/Armbian_community_26.11.0-trunk.33_Onecloud_trixie_current_6.12.28_minimal.img.xz'
+        default: 'https://github.com/armbian/community/releases/download/26.11.0-trunk.130/Armbian_community_26.11.0-trunk.130_Onecloud_trixie_current_6.12.28_minimal.img.xz'
 
 env:
   SCRIPT_REPO: ${{ github.repository }}
   SCRIPT_REF: ${{ github.ref_name }}
+  IMAGE_URL: ${{ github.event.inputs.image_url }}
   UBOOT_REPO: hzyitc/u-boot
   UBOOT_RELEASE: latest
   UBOOT_BURNIMG: eMMC.burn.img
@@ -27,8 +28,13 @@ jobs:
     steps:
       - name: Install Dependents
         run: |
-          TIME="$(curl https://api.github.com/repos/${SCRIPT_REPO}/actions/runs/${GITHUB_RUN_ID} | jq -r .created_at)"
-          TAG="CI-$(date -d "${TIME}" -u +'%Y%m%d-%H%M%S-%Z')"
+          if [[ "$IMAGE_URL" =~ /releases/download/([^/]+)/ ]]; then
+            SOURCE_TAG="${BASH_REMATCH[1]}"
+          else
+            echo "ERROR: image_url must contain an Armbian release tag"
+            exit 1
+          fi
+          TAG="Armbian-community-${SOURCE_TAG}"
           echo "TAG=$TAG" >> $GITHUB_ENV
           
           sudo apt-get update
@@ -44,20 +50,17 @@ jobs:
         run: |
           set -euo pipefail
           echo "::group::下载镜像..."
-          IMAGE_URL="${{ github.event.inputs.image_url }}"
           echo "下载链接: $IMAGE_URL"
 
-          # 下载镜像
           curl -L -O "$IMAGE_URL"
           imgfile=$(basename "$IMAGE_URL")
           echo "downloaded: $imgfile"
 
-          # 计算本地 SHA256
           local_sha256=$(sha256sum "$imgfile" | awk '{print $1}')
           echo "Local SHA256: $local_sha256"
-          echo "$local_sha256  $imgfile" | tee sha256sum
+          echo "SOURCE_IMAGE_SHA256=$local_sha256" >> $GITHUB_ENV
+          echo "SOURCE_IMAGE_FILENAME=$imgfile" >> $GITHUB_ENV
 
-          # 方案1: 尝试从原始 URL 位置下载 .sha 文件
           sha_url="${IMAGE_URL}.sha"
           echo ""
           echo "尝试方案1: 下载 SHA 文件 ($sha_url)"
@@ -80,12 +83,10 @@ jobs:
             echo "SHA 文件不可用，尝试其他方法..."
           fi
 
-          # 方案2: 从 GitHub Release API 查询对应的 checksum 文件或 asset.digest
           if [[ "$IMAGE_URL" =~ github.com/.*releases/download ]]; then
             echo ""
             echo "尝试方案2: 从 GitHub Release API 获取对应的 checksum 文件或 asset.digest"
             
-            # 提取仓库、tag 和文件名信息
             REPO=$(echo "$IMAGE_URL" | grep -oP 'github\.com/\K[^/]+/[^/]+' || echo "")
             TAG=$(echo "$IMAGE_URL" | grep -oP '(?<=releases/download/)[^/]+' || echo "")
             FILENAME=$(basename "$IMAGE_URL")
@@ -95,11 +96,9 @@ jobs:
               echo "Release Tag: $TAG"
               echo "Image File: $FILENAME"
               
-              # 查询 Release API - 获取所有 assets（使用 token 避免速率限制）
               echo "https://api.github.com/repos/$REPO/releases/tags/$TAG"
               RELEASE_JSON=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "https://api.github.com/repos/$REPO/releases/tags/$TAG")
 
-              # 先尝试以 browser_download_url 精确匹配 IMAGE_URL，然后回退到 name 精确匹配
               ASSET_JSON=$(echo "$RELEASE_JSON" | jq -c --arg url "$IMAGE_URL" --arg name "$FILENAME" '
                 (.assets[] | select(.browser_download_url==$url))
                 // (.assets[] | select(.name==$name))
@@ -135,9 +134,7 @@ jobs:
                 echo "没有找到与下载链接直接匹配的 asset（按 browser_download_url / name）"
               fi
 
-              # 如果 asset.digest 未通过验证或不存在，则继续尝试查找 checksum 文件（同名 .sha 或包含 sha/checksum/sum 的资产）
               if [ "${xz_check_passed:-}" != "true" ]; then
-                # 方法 A: 查找匹配的 .sha 文件（{原文件名}.sha）
                 CHECKSUM_FILE="${FILENAME}.sha"
                 echo "查找对应的 checksum 文件: $CHECKSUM_FILE"
                 
@@ -147,7 +144,6 @@ jobs:
                   echo "找到 checksum 文件: $CHECKSUM_URL"
                   curl -fsSL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -o checksum_file "$CHECKSUM_URL"
                   
-                  # 验证格式并对比
                   remote_sha256=$(awk '{print $1}' checksum_file)
                   echo "Remote SHA256: $remote_sha256"
                   
@@ -161,7 +157,6 @@ jobs:
                     exit 1
                   fi
                 else
-                  # 方法 B: 查找名称包含 'sha' 或 'checksum' 的文件，然后搜索对应的文件
                   echo "未找到精确匹配的 checksum 文件，查找名称模式相关的 checksum 文件..."
                   
                   CHECKSUM_FILES=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | test("sha|checksum|sum")) | .name' || echo "")
@@ -247,8 +242,12 @@ jobs:
           fi
           echo "Found burn image: $burn_img"
           
-          # 2) 计算 sha256 并压缩为 .xz（xz 默认替换原文件 -> 得到 *.burn.img.xz）
-          sha256sum "$burn_img" | tee -a sha256sum
+          # 2) 记录源镜像和 burn 镜像的 SHA256，再压缩为 .xz
+          burn_sha256=$(sha256sum "$burn_img" | awk '{print $1}')
+          burn_name=$(basename "$burn_img")
+          printf '%s: %s\noutput/images/%s: %s\n' \
+            "$SOURCE_IMAGE_FILENAME" "$SOURCE_IMAGE_SHA256" "$burn_name" "$burn_sha256" \
+            > "${burn_img}.txt"
           xz --threads=0 --compress "$burn_img"
           burn_xz="${burn_img}.xz"
           if [ ! -f "$burn_xz" ]; then
@@ -258,36 +257,11 @@ jobs:
           fi
           echo "Compressed -> $burn_xz"
           
-          # 3) 推导描述文件 URL 并下载为原始的 *.img.txt 名称
-          IMAGE_URL="${{ github.event.inputs.image_url }}"
-          # 默认推导: *.img.xz -> *.img.txt
-          if [[ "$IMAGE_URL" =~ \.img\.xz$ ]]; then
-            TXT_URL="${IMAGE_URL%.img.xz}.img.txt"
-            # 保持原始的 .img.txt 文件名
-            descr_name="$(basename "$IMAGE_URL" .img.xz).img.txt"
-          else
-            TXT_URL="${IMAGE_URL}.img.txt"
-            descr_name="$(basename "$IMAGE_URL").txt"
-          fi
-          
-          echo "Trying to download description: $TXT_URL"
-          descr_path="output/images/${descr_name}"
-          if curl -fsSL -o "$descr_path" "$TXT_URL" 2>/dev/null; then
-            echo "Description downloaded: $descr_path"
-          else
-            echo "Warning: description not found at $TXT_URL"
-            rm -f "$descr_path" || true
-          fi
-          
-          # 4) 清理 output/images，只保留 .burn.img.xz 和对应的 .txt（以及可选的 sha256sum）
+          # 3) 清理 output/images，只保留 .burn.img.xz 和同名校验文件
           cd output/images
           keep1="$(basename "$burn_xz")"
-          keep_files=("$keep1" "sha256sum")
-          
-          # Add description file to keep list if it exists
-          if [ -f "$descr_name" ]; then
-            keep_files+=("$descr_name")
-          fi
+          keep2="$(basename "$burn_img").txt"
+          keep_files=("$keep1" "$keep2")
           
           for f in *; do
             should_keep=false
@@ -317,24 +291,20 @@ jobs:
 
       - name: Generate release informations
         run: |
-          cat <<EOF | sed -E 's/^  //' | tee Release.md
-            ## 镜像信息
-            
-            $(cat sha256sum | awk '{printf "- **%s**: `%s`\n", $2, $1}')
-            
-            ## 验证方法
-            
-            \`\`\`bash
-            sha256sum [*filename*].burn.img.xz
-            \`\`\`
+          cat <<'EOF' > Release.md
+          ## 验证方法
+
+          ```bash
+          sha256sum [*filename*].burn.img.xz
+          ```
           EOF
 
       - name: Upload to release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
-          name: ${{ env.IMAGENAME }}
-          append_body: true
+          name: ${{ env.TAG }}
           body_path: Release.md
+          overwrite_files: true
           files: |
             output/images/*
