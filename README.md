@@ -38,6 +38,7 @@
   Armbian_community_26.8.0-trunk.170_Onecloud *
   Armbian_community_26.8.0-trunk.359_Onecloud *
   Armbian_community_26.8.0-trunk.413_Onecloud *
+  ......
   ```
 
 * 默认用户名/密码：root/1234
@@ -51,7 +52,7 @@
   hostnamectl set-hostname WS1608-006220 && sed -i 's/\bonecloud\b/WS1608-006220/g' /etc/hosts && grep WS1608 /etc/hosts
   ```
 
-* 如果SSH登录后没有MOTD (Message of the Day) ，Shell执行下面命令，然后重新登录:
+* 如果SSH登录后没有MoTD (Message of the Day) ，Shell执行下面命令，然后重新登录:
   ```shell
   // 原因是 /etc/update-motd.d/* 文件没有执行权限，默认644
   chmod 755 /etc/update-motd.d/*
@@ -85,7 +86,7 @@
   reboot
   
 
-  // 适用于Armbian_23.11.1，nmcli来管理MAC地址
+  // 适用于Armbian_23.11.1，使用nmcli来管理设备MAC地址
   nmcli connection show
   
   NAME                UUID                                  TYPE      DEVICE 
