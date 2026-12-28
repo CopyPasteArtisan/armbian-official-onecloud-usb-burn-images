@@ -20,7 +20,7 @@
 
   <img width="1053" height="717" alt="Image" src="https://github.com/user-attachments/assets/a8325dc9-74e6-4397-8764-8de2220d5477" />
   
-  按照 [tools/README.md](https://github.com/CopyPasteArtisan/armbian-official-onecloud-usb-burn-images/tree/main/tools) 说明替换对应的 UsbRomDrv.dll ，解决 Amlogic USB Burning Tool 写入大体积固件时引起的超时问题
+  按照 [tools/README.md](https://github.com/CopyPasteArtisan/armbian-official-onecloud-usb-burn-images/tree/main/tools) 说明替换对应的 UsbRomDrv.dll ，解决 Amlogic USB Burning Tool 写入大体积镜像引起的超时问题
     
 ## Armbian的相关信息
 * Armbian镜像列表：[https://docs.armbian.com/Mirrors/#current-mirrors](https://docs.armbian.com/Mirrors/#current-mirrors) ，如果某个不可用换其它镜像站
