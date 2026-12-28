@@ -12,6 +12,8 @@
     ```
     <img src=https://raw.githubusercontent.com/CopyPasteArtisan/armbian-official-onecloud-usb-burn-images/refs/heads/main/img/Amlogic%20USB%20Burning%20Tool%20v2.2.4_AMD_USB2.0_2026-07-19_19-21-19.png />
   * 我没试过用USB 2.0转接器/拓展坞能不能解决这个问题，在没有可替代的笔记本/台式机时你可以尝试 <br>
+  * Amlogic USB Burning Tool超时问题
+    按照 [tools/README.md](https://github.com/CopyPasteArtisan/armbian-official-onecloud-usb-burn-images/tree/main/tools) 说明替换对应的UsbRomDrv.dll，解决Amlogic USB Burning Tool写入大体积固件时引起的超时问题
     
 ## Armbian的相关信息
 * Armbian镜像列表：[https://docs.armbian.com/Mirrors/#current-mirrors](https://docs.armbian.com/Mirrors/#current-mirrors) ，如果某个不可用换其它镜像站
