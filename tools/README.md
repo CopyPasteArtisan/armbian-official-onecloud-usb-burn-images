@@ -1,6 +1,6 @@
-# 一些可能用到的工具。
+# 一些可能用到的工具
 
-## Amlogic USB Burning Tool v2.2.0 with UsbRomDrv.dll Patch
+## 1. Amlogic USB Burning Tool v2.2.0 with UsbRomDrv.dll Patch
 
 https://github.com/hqvv/onecloud , A modified flash tool for Amlogic USB Burning Tool, time out setting removed
 ```
@@ -12,7 +12,7 @@ How to use
 ```
 
 
-## UsbRomDrv.dll v2.2.4
+## 2. UsbRomDrv.dll v2.2.4
 
 用途说明：UsbRomDrv.dll v2.2.4 匹配官方原版 Amlogic USB Burning Tool v2.2.4，解决等待分区校验超时报错的问题。
 
